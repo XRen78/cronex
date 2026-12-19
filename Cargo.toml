@@ -1,0 +1,16 @@
+[package]
+name = "cronex"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency Rust CLI to parse, validate, explain cron expressions in plain English, and compute upcoming execution timestamps."
+license = "MIT"
+keywords = ["cron", "schedule", "cli", "devops", "rust"]
+categories = ["command-line-utilities", "development-tools"]
+
+[[bin]]
+name = "cronex"
+path = "src/main.rs"
+
+[lib]
+name = "cronex"
+path = "src/lib.rs"
