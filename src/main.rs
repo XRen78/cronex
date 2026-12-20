@@ -56,10 +56,13 @@ fn main() -> ExitCode {
         }
         "next" => {
             let Some(expr) = args.get(1) else {
-                eprintln!("Usage: cronex next \"<cron-expression>\" [--count N]");
+                eprintln!(
+                    "Usage: cronex next \"<cron-expression>\" [--count N] [--from YYYY-MM-DDTHH:MM:SSZ]"
+                );
                 return ExitCode::from(2);
             };
             let mut count: usize = 5;
+            let mut from = None;
             let mut i = 2;
             while i < args.len() {
                 match args[i].as_str() {
@@ -71,6 +74,27 @@ fn main() -> ExitCode {
                         };
                         count = v.clamp(1, 100);
                     }
+                    "--from" => {
+                        if from.is_some() {
+                            eprintln!("--from may be specified only once");
+                            return ExitCode::from(2);
+                        }
+                        i += 1;
+                        let Some(value) = args
+                            .get(i)
+                            .filter(|s| !matches!(s.as_str(), "--from" | "-n" | "--count"))
+                        else {
+                            eprintln!("Missing value for --from (expected YYYY-MM-DDTHH:MM:SSZ)");
+                            return ExitCode::from(2);
+                        };
+                        match DateTimeUtc::parse_utc_timestamp(value) {
+                            Ok(dt) => from = Some(dt),
+                            Err(e) => {
+                                eprintln!("Invalid --from timestamp: {e}");
+                                return ExitCode::from(2);
+                            }
+                        }
+                    }
                     other => {
                         eprintln!("Unknown option '{}'", other);
                         return ExitCode::from(2);
@@ -80,7 +104,7 @@ fn main() -> ExitCode {
             }
             match CronSchedule::parse(expr) {
                 Ok(s) => {
-                    let runs = s.next_runs(DateTimeUtc::now(), count);
+                    let runs = s.next_runs(from.unwrap_or_else(DateTimeUtc::now), count);
                     for (idx, dt) in runs.iter().enumerate() {
                         println!("{:>2}. {}", idx + 1, dt.format_iso());
                     }
@@ -108,7 +132,9 @@ USAGE:
 
 COMMANDS:
   explain "<EXPR>"            Explain a 5-field cron expression (or @daily/@hourly/...) in English
-  next "<EXPR>" [-n COUNT]    Print the next N upcoming UTC execution timestamps (default: 5)
+  next "<EXPR>" [-n COUNT] [--from YYYY-MM-DDTHH:MM:SSZ]
+                              Print the next N UTC runs (default: 5), strictly after
+                              --from or the current time if omitted
   validate "<EXPR>"           Validate cron syntax (exit 0 if valid, 1 if invalid)"#,
         VERSION
     );

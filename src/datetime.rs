@@ -19,6 +19,51 @@ impl DateTimeUtc {
         Self::from_unix_secs(secs)
     }
 
+    /// Parses YYYY-MM-DDTHH:MM:SSZ (UTC, years 0001–9999) to the containing minute.
+    pub fn parse_utc_timestamp(value: &str) -> Result<Self, &'static str> {
+        let format_error = "expected YYYY-MM-DDTHH:MM:SSZ";
+        let bytes = value.as_bytes();
+        if bytes.len() != 20
+            || bytes[4] != b'-'
+            || bytes[7] != b'-'
+            || bytes[10] != b'T'
+            || bytes[13] != b':'
+            || bytes[16] != b':'
+            || bytes[19] != b'Z'
+        {
+            return Err(format_error);
+        }
+        let number = |part: &[u8]| {
+            part.iter()
+                .try_fold(0u32, |acc, &b| {
+                    b.is_ascii_digit().then(|| acc * 10 + u32::from(b - b'0'))
+                })
+                .ok_or(format_error)
+        };
+        let year = number(&bytes[..4])? as i32;
+        let month = number(&bytes[5..7])?;
+        let day = number(&bytes[8..10])?;
+        let hour = number(&bytes[11..13])?;
+        let minute = number(&bytes[14..16])?;
+        let second = number(&bytes[17..19])?;
+        if year == 0 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+            return Err("invalid UTC calendar date");
+        }
+        if hour > 23 || minute > 59 || second > 59 {
+            return Err("invalid UTC time");
+        }
+        let secs = days_from_civil(year, month, day) * 86400
+            + i64::from(hour) * 3600
+            + i64::from(minute) * 60
+            + i64::from(second);
+        let date = Self::from_unix_secs(secs);
+        // Reject inputs the calendar conversion would normalize, such as April 31.
+        if (date.year, date.month, date.day) != (year, month, day) {
+            return Err("invalid UTC calendar date");
+        }
+        Ok(date)
+    }
+
     pub fn from_unix_secs(secs: i64) -> Self {
         let days = secs.div_euclid(86400);
         let rem = secs.rem_euclid(86400);
